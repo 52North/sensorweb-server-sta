@@ -236,8 +236,9 @@ public abstract class AbstractSensorThingsEntityServiceImpl<
     }
 
     protected CollectionWrapper createCollectionWrapperAndExpand(QueryOptions queryOptions, Page<S> pages) {
+        Page<S> result = pages;
         if (queryOptions.hasExpandFilter()) {
-            Page<S> expanded = pages.map(e -> {
+            result = pages.map(e -> {
                 try {
                     em.detach(e);
                     return fetchExpandEntitiesWithFilter(e, queryOptions.getExpandFilter());
@@ -245,24 +246,16 @@ public abstract class AbstractSensorThingsEntityServiceImpl<
                     throw new RuntimeException(ex);
                 }
             });
-            long count = (queryOptions.hasCountFilter() && queryOptions.getCountFilter().getValue()) ?
-                expanded.getTotalElements() :
-                -1;
-            boolean hasNext = expanded.getTotalElements() == queryOptions.getTopFilter().getValue();
-            return new CollectionWrapper(count,
-                                         expanded.map(e -> createWrapper(e, queryOptions))
-                                             .getContent(),
-                                         hasNext);
-        } else {
-            long count = (queryOptions.hasCountFilter() && queryOptions.getCountFilter().getValue()) ?
-                pages.getTotalElements() :
-                -1;
-            boolean hasNext = pages.getTotalElements() == queryOptions.getTopFilter().getValue();
-            return new CollectionWrapper(count,
-                                         pages.map(e -> createWrapper(e, queryOptions))
-                                             .getContent(),
-                                         hasNext);
         }
+        long count = (queryOptions.hasCountFilter() && queryOptions.getCountFilter().getValue()) ?
+            result.getTotalElements() :
+            -1;
+        long skip = queryOptions.hasSkipFilter() ? queryOptions.getSkipFilter().getValue() : 0;
+        boolean hasNext = skip + result.getNumberOfElements() < result.getTotalElements();
+        return new CollectionWrapper(count,
+                                     result.map(e -> createWrapper(e, queryOptions))
+                                         .getContent(),
+                                     hasNext);
     }
 
     public S getEntityByRelatedEntityRaw(String relatedId,
