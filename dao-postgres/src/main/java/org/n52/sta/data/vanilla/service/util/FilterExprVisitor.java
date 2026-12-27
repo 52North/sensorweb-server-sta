@@ -72,6 +72,7 @@ public final class FilterExprVisitor<T> implements ExprVisitor<Expression<?>, ST
     private static final String ERROR_NOT_SPATIAL = "Entity does not have spatial property!";
 
     private static final String DOLLAR = "%";
+    private static final char LIKE_ESCAPE = '\\';
     private static final String SLASH = "/";
 
     private HibernateSpatialCriteriaBuilderImpl builder;
@@ -491,10 +492,15 @@ public final class FilterExprVisitor<T> implements ExprVisitor<Expression<?>, ST
         } else {
             if (secondParam.getJavaType().isAssignableFrom(String.class)) {
                 // We could not resolve firstParam to a value, so we are filtering on Observation->result
-                return (S) builder.concat(
-                    fkt.apply(root.get(DataEntity.PROPERTY_VALUE_CATEGORY), secondParam),
-                    fkt.apply(root.get(DataEntity.PROPERTY_VALUE_TEXT), secondParam)
-                );
+                S category = (S) fkt.apply(root.get(DataEntity.PROPERTY_VALUE_CATEGORY), secondParam);
+                S text = (S) fkt.apply(root.get(DataEntity.PROPERTY_VALUE_TEXT), secondParam);
+                if (category instanceof Predicate && text instanceof Predicate) {
+                    // Boolean checks on the two result columns must be combined
+                    // with OR; concatenating predicates would produce a text
+                    // expression where a boolean predicate is required.
+                    return (S) builder.or((Predicate) category, (Predicate) text);
+                }
+                return (S) builder.concat((Expression<String>) category, (Expression<String>) text);
             } else if (secondParam.getJavaType().isAssignableFrom(Double.class)) {
                 return (S) fkt.apply(root.get(DataEntity.PROPERTY_VALUE_QUANTITY), secondParam);
             } else {
@@ -510,23 +516,20 @@ public final class FilterExprVisitor<T> implements ExprVisitor<Expression<?>, ST
         switch (expr.getName()) {
             // String Functions
             case ODataConstants.StringFunctions.ENDSWITH:
-                String rawSecondPar = expr.getParameters().get(1).toString();
                 return this.<String, String, Expression<Boolean>>evalFuncOnMember(
                     (Expression<String>) expr.getParameters().get(0).accept(this),
-                    builder.literal(DOLLAR + rawSecondPar.substring(1, rawSecondPar.length() - 1)),
-                    builder::like);
+                    builder.literal(DOLLAR + escapeLikeLiteral(literalValue(expr.getParameters().get(1)))),
+                    (x, pattern) -> builder.like(x, pattern, LIKE_ESCAPE));
             case ODataConstants.StringFunctions.STARTSWITH:
-                String rawSecondParam = expr.getParameters().get(1).toString();
                 return this.<String, String, Expression<Boolean>>evalFuncOnMember(
                     (Expression<String>) expr.getParameters().get(0).accept(this),
-                    builder.literal(rawSecondParam.substring(1, rawSecondParam.length() - 1) + DOLLAR),
-                    builder::like);
+                    builder.literal(escapeLikeLiteral(literalValue(expr.getParameters().get(1))) + DOLLAR),
+                    (x, pattern) -> builder.like(x, pattern, LIKE_ESCAPE));
             case ODataConstants.StringFunctions.SUBSTRINGOF:
-                String rawFirstP = expr.getParameters().get(0).toString();
                 return this.<String, String, Expression<Boolean>>evalFuncOnMember(
                     (Expression<String>) expr.getParameters().get(1).accept(this),
-                    builder.literal(DOLLAR + rawFirstP.substring(1, rawFirstP.length() - 1) + DOLLAR),
-                    builder::like);
+                    builder.literal(DOLLAR + escapeLikeLiteral(literalValue(expr.getParameters().get(0))) + DOLLAR),
+                    (x, pattern) -> builder.like(x, pattern, LIKE_ESCAPE));
             case ODataConstants.StringFunctions.INDEXOF:
                 secondParam = expr.getParameters().get(1).accept(this);
                 return this.<String, String, Expression<Integer>>evalFuncOnMember(
@@ -621,6 +624,25 @@ public final class FilterExprVisitor<T> implements ExprVisitor<Expression<?>, ST
             default:
                 throw new STAInvalidQueryException(ERROR_NOT_EVALUABLE + expr.getName());
         }
+    }
+
+    private String literalValue(Expr expr) throws STAInvalidQueryException {
+        if (expr instanceof StringValueExpr) {
+            return ((StringValueExpr) expr).getValue();
+        }
+        throw new STAInvalidQueryException(ERROR_NOT_EVALUABLE + expr);
+    }
+
+    /**
+     * Escape LIKE pattern wildcards so the literal is matched as plain text.
+     *
+     * @param literal the user supplied literal
+     * @return the literal with {@code \}, {@code %} and {@code _} escaped
+     */
+    private String escapeLikeLiteral(String literal) {
+        return literal.replace("\\", "\\\\")
+                      .replace("%", "\\%")
+                      .replace("_", "\\_");
     }
 
     private Expression<? extends Number> visitNumericExpr(Expr expr) throws STAInvalidQueryException {
