@@ -287,14 +287,21 @@ public final class FilterExprVisitor<T> implements ExprVisitor<Expression<?>, ST
         if (expr.getRight().isMember() && expr.getLeft().isMember()) {
             throw new STAInvalidQueryException("comparison of two member variables not implemented yet");
         } else if (expr.getRight().isMember()) {
-            if (expr.getRight().asMember().get().getValue().contains(SLASH)) {
-                return convertToForeignExpression(expr.getRight().asMember().get().getValue(),
+            // Literal-first comparison, e.g. 'a' lt name: the query
+            // specifications always compare property <operator> value, so
+            // the operator has to be flipped (name gt 'a').
+            FilterConstants.ComparisonOperator flipped = flipOperator(operator);
+            String rightValue = expr.getRight().asMember().get().getValue();
+            if (rightValue.contains(SLASH)
+                && !rightValue.startsWith(StaConstants.PROP_PROPERTIES)
+                && !rightValue.startsWith(StaConstants.PROP_PARAMETERS)) {
+                return convertToForeignExpression(rightValue,
                                                   expr.getLeft().accept(this),
-                                                  operator);
+                                                  flipped);
             } else {
-                return rootQS.getFilterForProperty(expr.getRight().asMember().get().getValue(),
+                return rootQS.getFilterForProperty(rightValue,
                                                    expr.getLeft().accept(this),
-                                                   operator,
+                                                   flipped,
                                                    false)
                     .toPredicate(root, query, builder);
             }
@@ -317,6 +324,29 @@ public final class FilterExprVisitor<T> implements ExprVisitor<Expression<?>, ST
             // This should never happen!
             throw new STAInvalidQueryException("[This should never happen!] Tried to evaluate member comparison " +
                                                    "without members being involved!");
+        }
+    }
+
+    /**
+     * Flips a comparison operator for the case that the operands are swapped:
+     * {@code value lt property} is {@code property gt value}. Equality and
+     * inequality are symmetric and stay unchanged.
+     *
+     * @param operator the operator as written in the $filter expression
+     * @return the operator for the property-first form
+     */
+    private FilterConstants.ComparisonOperator flipOperator(FilterConstants.ComparisonOperator operator) {
+        switch (operator) {
+            case PropertyIsLessThan:
+                return FilterConstants.ComparisonOperator.PropertyIsGreaterThan;
+            case PropertyIsLessThanOrEqualTo:
+                return FilterConstants.ComparisonOperator.PropertyIsGreaterThanOrEqualTo;
+            case PropertyIsGreaterThan:
+                return FilterConstants.ComparisonOperator.PropertyIsLessThan;
+            case PropertyIsGreaterThanOrEqualTo:
+                return FilterConstants.ComparisonOperator.PropertyIsLessThanOrEqualTo;
+            default:
+                return operator;
         }
     }
 
