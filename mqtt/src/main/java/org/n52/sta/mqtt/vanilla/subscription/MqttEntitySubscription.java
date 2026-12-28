@@ -35,6 +35,7 @@
 package org.n52.sta.mqtt.vanilla.subscription;
 
 import org.n52.shetland.oasis.odata.query.option.QueryOptions;
+import org.n52.shetland.ogc.sta.StaConstants;
 import org.n52.sta.api.RequestUtils;
 import org.n52.sta.api.dto.StaDTO;
 import org.slf4j.Logger;
@@ -67,12 +68,18 @@ public class MqttEntitySubscription extends AbstractMqttSubscription {
 
     private void init(Matcher mt) {
         // Referenced Entity
-        // E.g. /Datastream(52)/Sensor
-        if (mt.group(RequestUtils.GROUPNAME_WANTED_IDENTIFIER) == null) {
+        // E.g. /Datastreams(52)/Sensor
+        // The referenced-entity patterns have no wantedId group, so check the
+        // pattern instead of reading the group (which would throw
+        // IllegalArgumentException for a missing group).
+        if (!mt.pattern().pattern().contains(RequestUtils.GROUPNAME_WANTED_IDENTIFIER)) {
             sourceEntityType = mt.group(RequestUtils.GROUPNAME_SOURCE_NAME);
             sourceId = mt.group(RequestUtils.GROUPNAME_SOURCE_IDENTIFIER);
             sourceId = sourceId.substring(1, sourceId.length() - 1);
-            wantedEntityType = mt.group(RequestUtils.GROUPNAME_WANTED_NAME);
+            // The topic uses the singular entity name (e.g. "Sensor"), while
+            // entity events carry the plural collection name (e.g. "Sensors").
+            // Normalize so the watched-entity-type gate and matches() can succeed.
+            wantedEntityType = toCollectionName(mt.group(RequestUtils.GROUPNAME_WANTED_NAME));
             Assert.notNull(sourceId, "Unable to parse topic. Could not extract sourceId");
             Assert.notNull(sourceEntityType, "Unable to parse topic. Could not extract sourceEntityType");
         } else {
@@ -85,6 +92,23 @@ public class MqttEntitySubscription extends AbstractMqttSubscription {
         }
 
         Assert.notNull(wantedEntityType, "Unable to parse topic. Could not extract wantedEntityType");
+    }
+
+    private static String toCollectionName(String entityName) {
+        switch (entityName) {
+            case StaConstants.THING:
+                return StaConstants.THINGS;
+            case StaConstants.SENSOR:
+                return StaConstants.SENSORS;
+            case StaConstants.OBSERVED_PROPERTY:
+                return StaConstants.OBSERVED_PROPERTIES;
+            case StaConstants.DATASTREAM:
+                return StaConstants.DATASTREAMS;
+            case StaConstants.FEATURE_OF_INTEREST:
+                return StaConstants.FEATURES_OF_INTEREST;
+            default:
+                return entityName;
+        }
     }
 
     @Override
