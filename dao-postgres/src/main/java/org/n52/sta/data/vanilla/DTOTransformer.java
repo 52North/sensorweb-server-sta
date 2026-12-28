@@ -565,7 +565,7 @@ public class DTOTransformer<R extends StaDTO, S extends HibernateRelations.HasId
                                                           TimeUtil.createDateTime(raw.getPhenomenonTimeEnd())));
         if (raw.getValidTimeStart() != null) {
             observation.setValidTime(TimeUtil.createTime(TimeUtil.createDateTime(raw.getValidTimeStart()),
-                                                         TimeUtil.createDateTime(raw.getValidTimeStart())));
+                                                         TimeUtil.createDateTime(raw.getValidTimeEnd())));
         }
         if (raw.getResultTime() != null) {
             observation.setResultTime(new TimeInstant(raw.getResultTime()));
