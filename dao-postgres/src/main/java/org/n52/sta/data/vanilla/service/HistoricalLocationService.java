@@ -297,6 +297,12 @@ public class HistoricalLocationService
     }
 
     private void updateThing(HistoricalLocationEntity historicalLocation) throws STACRUDException {
-        getThingService().save(historicalLocation.getThing().setHistoricalLocations(null));
+        PlatformEntity thing = historicalLocation.getThing();
+        if (thing.getHistoricalLocations() != null) {
+            thing.getHistoricalLocations().removeIf(hl -> hl == historicalLocation
+                || (historicalLocation.getStaIdentifier() != null
+                    && historicalLocation.getStaIdentifier().equals(hl.getStaIdentifier())));
+        }
+        getThingService().save(thing);
     }
 }
