@@ -296,7 +296,11 @@ public class LocationService
                                          EntityGraphRepository.FetchGraph.FETCHGRAPH_PLATFORMSHISTLOCATION)
                     .get();
                 for (PlatformEntity thing : location.getThings()) {
-                    thing.setLocations(null);
+                    if (thing.getLocations() != null) {
+                        thing.getLocations().removeIf(l -> l == location
+                        || (location.getStaIdentifier() != null
+                            && location.getStaIdentifier().equals(l.getStaIdentifier())));
+                    }
                     if (location.getHistoricalLocations() != null) {
                         thing.getHistoricalLocations().removeAll(location.getHistoricalLocations());
                     }
