@@ -166,12 +166,20 @@ public class MqttSubscriptionEventHandlerImpl extends AbstractSTARequestHandler
 
     public void removeSubscription(AbstractMqttSubscription subscription, String clientId) {
         HashSet<String> clients = subscriptions.get(subscription);
-        if (clients != null) {
-            if (clients.size() == 1) {
+        if (clients != null && clients.remove(clientId)) {
+            if (clients.isEmpty()) {
                 subscriptions.remove(subscription);
-                watchedEntityTypes.remove(subscription.getEntityType());
+                // Only stop watching the entity type when no remaining
+                // subscription still wants it. Otherwise the fail-fast gate
+                // in MessageBusRepository would silently suppress events for
+                // the subscriptions that are still active.
+                boolean stillWatched = subscriptions.keySet()
+                    .stream()
+                    .anyMatch(remaining -> remaining.getEntityType().equals(subscription.getEntityType()));
+                if (!stillWatched) {
+                    watchedEntityTypes.remove(subscription.getEntityType());
+                }
             } else {
-                clients.remove(clientId);
                 subscriptions.put(subscription, clients);
             }
         }
