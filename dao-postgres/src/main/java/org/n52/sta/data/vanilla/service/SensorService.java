@@ -283,7 +283,8 @@ public class SensorService
     }
 
     @Override
-    protected ProcedureEntity merge(ProcedureEntity existing, ProcedureEntity toMerge) {
+    protected ProcedureEntity merge(ProcedureEntity existing, ProcedureEntity toMerge)
+        throws STACRUDException {
         mergeIdentifierNameDescription(existing, toMerge);
         if (toMerge.isSetDescriptionFile()) {
             existing.setDescriptionFile(toMerge.getDescriptionFile());
@@ -293,6 +294,29 @@ public class SensorService
             existing.setFormat(toMerge.getFormat());
         }
         */
+        // properties
+        if (toMerge.getParameters() != null) {
+            synchronized (getLock(String.valueOf(toMerge.getParameters().hashCode()
+                                                 + (existing.getParameters() == null
+                                                    ? 0 : existing.getParameters().hashCode())))) {
+                parameterRepository.saveAll(toMerge.getParameters()
+                                                .stream()
+                                                .filter(p -> p instanceof ProcedureParameterEntity)
+                                                .map(p -> {
+                                                    ((ProcedureParameterEntity) p).setProcedure(existing);
+                                                    return (ProcedureParameterEntity) p;
+                                                })
+                                                .collect(Collectors.toSet()));
+                if (existing.getParameters() != null) {
+                    existing.getParameters()
+                        .stream()
+                        .filter(p -> p instanceof ProcedureParameterEntity)
+                        .map(p -> (ProcedureParameterEntity) p)
+                        .forEach(parameterRepository::delete);
+                }
+                existing.setParameters(toMerge.getParameters());
+            }
+        }
 
         return existing;
     }

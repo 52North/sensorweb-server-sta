@@ -296,15 +296,24 @@ public class ThingService
         mergeDescription(existing, toMerge);
         // properties
         if (toMerge.getParameters() != null) {
-            synchronized (getLock(String.valueOf(existing.getParameters().hashCode()))) {
+            synchronized (getLock(String.valueOf(toMerge.getParameters().hashCode()
+                                                 + (existing.getParameters() == null
+                                                    ? 0 : existing.getParameters().hashCode())))) {
                 parameterRepository.saveAll(toMerge.getParameters()
                                                 .stream()
-                                                .filter(t -> t instanceof PlatformParameterEntity)
-                                                .map(t -> {
-                                                    ((PlatformParameterEntity) t).setPlatform(existing);
-                                                    return (PlatformParameterEntity) t;
+                                                .filter(p -> p instanceof PlatformParameterEntity)
+                                                .map(p -> {
+                                                    ((PlatformParameterEntity) p).setPlatform(existing);
+                                                    return (PlatformParameterEntity) p;
                                                 })
                                                 .collect(Collectors.toSet()));
+                if (existing.getParameters() != null) {
+                    existing.getParameters()
+                        .stream()
+                        .filter(p -> p instanceof PlatformParameterEntity)
+                        .map(p -> (PlatformParameterEntity) p)
+                        .forEach(parameterRepository::delete);
+                }
                 existing.setParameters(toMerge.getParameters());
             }
         }

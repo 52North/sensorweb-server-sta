@@ -422,6 +422,29 @@ public class DatastreamService extends AbstractSensorThingsEntityServiceImpl<
             && !toMerge.getOMObservationType().getFormat().equalsIgnoreCase(UNKNOWN)) {
             existing.setOMObservationType(toMerge.getOMObservationType());
         }
+        // properties
+        if (toMerge.getParameters() != null) {
+            synchronized (getLock(String.valueOf(toMerge.getParameters().hashCode()
+                                                 + (existing.getParameters() == null
+                                                    ? 0 : existing.getParameters().hashCode())))) {
+                parameterRepository.saveAll(toMerge.getParameters()
+                                                .stream()
+                                                .filter(p -> p instanceof DatasetParameterEntity)
+                                                .map(p -> {
+                                                    ((DatasetParameterEntity) p).setDataset(existing);
+                                                    return (DatasetParameterEntity) p;
+                                                })
+                                                .collect(Collectors.toSet()));
+                if (existing.getParameters() != null) {
+                    existing.getParameters()
+                        .stream()
+                        .filter(p -> p instanceof DatasetParameterEntity)
+                        .map(p -> (DatasetParameterEntity) p)
+                        .forEach(parameterRepository::delete);
+                }
+                existing.setParameters(toMerge.getParameters());
+            }
+        }
         return existing;
     }
 

@@ -271,7 +271,8 @@ public class LocationService
     }
 
     @Override
-    protected LocationEntity merge(LocationEntity existing, LocationEntity toMerge) {
+    protected LocationEntity merge(LocationEntity existing, LocationEntity toMerge)
+        throws STACRUDException {
         mergeName(existing, toMerge);
         mergeDescription(existing, toMerge);
         if (toMerge.hasLocation()) {
@@ -282,6 +283,29 @@ public class LocationService
         }
         if (toMerge.isSetGeometry()) {
             existing.setGeometryEntity(toMerge.getGeometryEntity());
+        }
+        // properties
+        if (toMerge.getParameters() != null) {
+            synchronized (getLock(String.valueOf(toMerge.getParameters().hashCode()
+                                                 + (existing.getParameters() == null
+                                                    ? 0 : existing.getParameters().hashCode())))) {
+                parameterRepository.saveAll(toMerge.getParameters()
+                                                .stream()
+                                                .filter(p -> p instanceof LocationParameterEntity)
+                                                .map(p -> {
+                                                    ((LocationParameterEntity) p).setLocation(existing);
+                                                    return (LocationParameterEntity) p;
+                                                })
+                                                .collect(Collectors.toSet()));
+                if (existing.getParameters() != null) {
+                    existing.getParameters()
+                        .stream()
+                        .filter(p -> p instanceof LocationParameterEntity)
+                        .map(p -> (LocationParameterEntity) p)
+                        .forEach(parameterRepository::delete);
+                }
+                existing.setParameters(toMerge.getParameters());
+            }
         }
         return existing;
     }
