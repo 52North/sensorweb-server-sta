@@ -284,12 +284,36 @@ public class FeatureOfInterestService
     }
 
     @Override
-    public AbstractFeatureEntity<?> merge(AbstractFeatureEntity<?> existing, AbstractFeatureEntity<?> toMerge) {
+    public AbstractFeatureEntity<?> merge(AbstractFeatureEntity<?> existing, AbstractFeatureEntity<?> toMerge)
+        throws STACRUDException {
         mergeIdentifierNameDescription(existing, toMerge);
         if (toMerge.isSetGeometry()) {
             existing.setGeometryEntity(toMerge.getGeometryEntity());
         }
         mergeFeatureType(existing);
+        // properties
+        if (toMerge.getParameters() != null) {
+            synchronized (getLock(String.valueOf(toMerge.getParameters().hashCode()
+                                                 + (existing.getParameters() == null
+                                                    ? 0 : existing.getParameters().hashCode())))) {
+                parameterRepository.saveAll(toMerge.getParameters()
+                                                .stream()
+                                                .filter(p -> p instanceof FeatureParameterEntity)
+                                                .map(p -> {
+                                                    ((FeatureParameterEntity) p).setFeature(existing);
+                                                    return (FeatureParameterEntity) p;
+                                                })
+                                                .collect(Collectors.toSet()));
+                if (existing.getParameters() != null) {
+                    existing.getParameters()
+                        .stream()
+                        .filter(p -> p instanceof FeatureParameterEntity)
+                        .map(p -> (FeatureParameterEntity) p)
+                        .forEach(parameterRepository::delete);
+                }
+                existing.setParameters(toMerge.getParameters());
+            }
+        }
         return existing;
     }
 

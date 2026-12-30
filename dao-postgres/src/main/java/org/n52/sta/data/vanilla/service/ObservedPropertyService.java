@@ -265,8 +265,32 @@ public class ObservedPropertyService
     }
 
     @Override
-    public PhenomenonEntity merge(PhenomenonEntity existing, PhenomenonEntity toMerge) {
+    public PhenomenonEntity merge(PhenomenonEntity existing, PhenomenonEntity toMerge)
+        throws STACRUDException {
         mergeIdentifierNameDescription(existing, toMerge);
+        // properties
+        if (toMerge.getParameters() != null) {
+            synchronized (getLock(String.valueOf(toMerge.getParameters().hashCode()
+                                                 + (existing.getParameters() == null
+                                                    ? 0 : existing.getParameters().hashCode())))) {
+                parameterRepository.saveAll(toMerge.getParameters()
+                                                .stream()
+                                                .filter(p -> p instanceof PhenomenonParameterEntity)
+                                                .map(p -> {
+                                                    ((PhenomenonParameterEntity) p).setPhenomenon(existing);
+                                                    return (PhenomenonParameterEntity) p;
+                                                })
+                                                .collect(Collectors.toSet()));
+                if (existing.getParameters() != null) {
+                    existing.getParameters()
+                        .stream()
+                        .filter(p -> p instanceof PhenomenonParameterEntity)
+                        .map(p -> (PhenomenonParameterEntity) p)
+                        .forEach(parameterRepository::delete);
+                }
+                existing.setParameters(toMerge.getParameters());
+            }
+        }
         return existing;
     }
 
